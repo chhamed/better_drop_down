@@ -8,6 +8,8 @@
 
 A clean, customizable Flutter dropdown with hover effects, smart menu positioning, keyboard navigation and dark mode. It looks good out of the box on mobile, web and desktop, and depends only on Flutter's widgets library, so it fits Material, Cupertino and custom-designed apps alike.
 
+**[Try the live demo](https://chhamed.github.io/better_drop_down/)**: hover, scroll, use the keyboard and switch to dark mode in your browser.
+
 | Mobile | Web and desktop (mouse and keyboard) |
 | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/chhamed/better_drop_down/main/assets/mobile_preview.gif" alt="Mobile demo" width="260"> | <img src="https://raw.githubusercontent.com/chhamed/better_drop_down/main/assets/web_preview.gif" alt="Web and desktop demo with hover and keyboard" width="460"> |
