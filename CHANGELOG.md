@@ -1,3 +1,23 @@
+## 2.0.0
+
+Flutter 3.50 deprecated `package:flutter/material.dart` in favor of the separate `material_ui` package. `BetterDropDown` now depends only on `package:flutter/widgets.dart`, so it works in Material, Cupertino and custom-designed apps, whichever design library they use.
+
+### Breaking changes
+- Items are `BetterDropDownItem` instead of `DropdownMenuItem`. The parameters are the same: rename the class.
+- `decoration` (an `InputDecoration`) is replaced by `labelText`, `helperText`, `errorText` and `prefix`.
+
+### Added
+- Arrow keys move through the menu, and Enter or Space selects. Opening the menu with the keyboard focuses the selected item.
+- `labelText`, `helperText`, `errorText`, `errorColor`, `prefix` and `contentPadding`.
+- `brightness` forces the light or dark default colors; by default they follow the surrounding text color.
+
+### Fixed
+- On the web, Enter now opens the menu (the web maps Enter to a different intent).
+
+### Docs
+- README without emojis, a migration guide and a new web demo.
+- Continuous integration on GitHub Actions.
+
 ## 1.1.0
 
 ### Added

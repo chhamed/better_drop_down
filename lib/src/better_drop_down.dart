@@ -1,14 +1,46 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
-/// A customizable, Material-styled dropdown with hover effects.
+/// An item in a [BetterDropDown] menu.
+///
+/// ```dart
+/// BetterDropDownItem(value: 'apple', child: Text('Apple'))
+/// ```
+@immutable
+class BetterDropDownItem<T> {
+  /// Creates an item showing [child] that selects [value].
+  const BetterDropDownItem({
+    this.value,
+    required this.child,
+    this.enabled = true,
+    this.onTap,
+  });
+
+  /// The value passed to [BetterDropDown.onChanged] when this item is
+  /// selected.
+  final T? value;
+
+  /// What the item shows, in the menu and in the field once selected.
+  final Widget child;
+
+  /// Whether the item can be selected. Disabled items are shown faded.
+  final bool enabled;
+
+  /// Called when the item is selected, before [BetterDropDown.onChanged].
+  final VoidCallback? onTap;
+}
+
+/// A customizable dropdown with hover effects, smart menu positioning,
+/// keyboard support and light and dark themes.
 ///
 /// [BetterDropDown] shows a clean outlined field. Tapping it (or pressing
-/// Enter / Space while it is focused) opens a floating menu attached to the
-/// field. The menu:
+/// Enter or Space while it is focused) opens a floating menu attached to
+/// the field. The menu:
 ///
 /// * follows the field when the page scrolls,
 /// * opens upwards automatically when there is not enough room below,
-/// * highlights the hovered item (web / desktop) and the selected item,
+/// * highlights the hovered or focused item and the selected item,
+/// * can be navigated with the arrow keys,
 /// * closes when tapping outside of it or pressing Escape.
 ///
 /// It works with any value type `T`:
@@ -18,15 +50,17 @@ import 'package:flutter/material.dart';
 ///   hintText: 'Select a fruit',
 ///   value: selectedFruit,
 ///   items: const [
-///     DropdownMenuItem(value: 'apple', child: Text('Apple')),
-///     DropdownMenuItem(value: 'banana', child: Text('Banana')),
+///     BetterDropDownItem(value: 'apple', child: Text('Apple')),
+///     BetterDropDownItem(value: 'banana', child: Text('Banana')),
 ///   ],
 ///   onChanged: (value) => setState(() => selectedFruit = value),
 /// )
 /// ```
 ///
-/// Colors default to a neutral grey palette that adapts to light and dark
-/// themes, and every color can be overridden.
+/// It depends only on Flutter's widgets library, so it works in Material,
+/// Cupertino and custom-designed apps. Colors default to a neutral grey
+/// palette that follows the light or dark theme, and every color can be
+/// overridden.
 class BetterDropDown<T> extends StatefulWidget {
   /// Creates a dropdown.
   ///
@@ -38,6 +72,10 @@ class BetterDropDown<T> extends StatefulWidget {
     required this.onChanged,
     this.value,
     this.hintText,
+    this.labelText,
+    this.helperText,
+    this.errorText,
+    this.prefix,
     this.icon,
     this.dropdownColor,
     this.elevation = 8.0,
@@ -48,11 +86,14 @@ class BetterDropDown<T> extends StatefulWidget {
     this.fillColor,
     this.borderColor,
     this.focusedBorderColor,
+    this.errorColor,
     this.selectedItemColor,
     this.hoverColor,
+    this.contentPadding =
+        const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     this.itemPadding = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
     this.menuOffset = 4.0,
-    this.decoration,
+    this.brightness,
     this.focusNode,
     this.onMenuStateChange,
   });
@@ -66,16 +107,28 @@ class BetterDropDown<T> extends StatefulWidget {
   final ValueChanged<T?> onChanged;
 
   /// The items the user can choose from.
-  ///
-  /// [DropdownMenuItem.enabled] and [DropdownMenuItem.onTap] are respected.
-  final List<DropdownMenuItem<T>> items;
+  final List<BetterDropDownItem<T>> items;
 
   /// Text displayed when no value is selected.
   final String? hintText;
 
+  /// A label shown above the field, such as "Country".
+  final String? labelText;
+
+  /// A hint shown under the field. Replaced by [errorText] when that is
+  /// set.
+  final String? helperText;
+
+  /// An error shown under the field. When set, the border takes the
+  /// [errorColor].
+  final String? errorText;
+
+  /// A widget shown at the start of the field, such as an icon.
+  final Widget? prefix;
+
   /// Widget displayed at the end of the field.
   ///
-  /// Defaults to a rounded down-arrow. It rotates while the menu is open.
+  /// Defaults to a down chevron. It rotates while the menu is open.
   final Widget? icon;
 
   /// Background color of the menu.
@@ -88,7 +141,8 @@ class BetterDropDown<T> extends StatefulWidget {
 
   /// Text style applied to the selected value, the hint and the menu items.
   ///
-  /// It is merged on top of the theme's `titleMedium` text style.
+  /// It is merged on top of the surrounding [DefaultTextStyle], at 16
+  /// logical pixels.
   final TextStyle? style;
 
   /// Maximum height of the menu. Defaults to `300`.
@@ -113,11 +167,18 @@ class BetterDropDown<T> extends StatefulWidget {
   /// Border color of the field when it is focused or the menu is open.
   final Color? focusedBorderColor;
 
+  /// Color of the border and the message when [errorText] is set.
+  final Color? errorColor;
+
   /// Background color of the selected item in the menu.
   final Color? selectedItemColor;
 
-  /// Background color of a menu item while the pointer hovers over it.
+  /// Background color of a menu item while the pointer hovers over it or
+  /// it has keyboard focus.
   final Color? hoverColor;
+
+  /// Padding inside the field.
+  final EdgeInsetsGeometry contentPadding;
 
   /// Padding around each menu item.
   final EdgeInsetsGeometry itemPadding;
@@ -125,12 +186,12 @@ class BetterDropDown<T> extends StatefulWidget {
   /// Vertical gap between the field and the menu. Defaults to `4.0`.
   final double menuOffset;
 
-  /// Replaces the default field decoration.
+  /// Whether to use the light or dark default colors.
   ///
-  /// Useful to add a `labelText`, `errorText`, `prefixIcon`, or to match
-  /// your app's own input style. When provided, [fillColor], [borderColor],
-  /// [focusedBorderColor] and [borderRadius] are not applied to the field.
-  final InputDecoration? decoration;
+  /// By default it follows the surrounding text color: light text means a
+  /// dark theme. Material and Cupertino apps set that color from their
+  /// theme.
+  final Brightness? brightness;
 
   /// An optional focus node for the field.
   final FocusNode? focusNode;
@@ -154,6 +215,7 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
   double _menuWidth = 0;
   double _menuMaxHeight = 300;
   bool _openUpwards = false;
+  bool _focusFirstItem = false;
 
   FocusNode get _focusNode =>
       widget.focusNode ?? (_internalFocusNode ??= FocusNode());
@@ -164,7 +226,9 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
   bool get isOpen => _overlayEntry != null;
 
   /// Opens the menu, if the dropdown is enabled.
-  void openMenu() {
+  void openMenu() => _open(focusItem: false);
+
+  void _open({required bool focusItem}) {
     if (isOpen || !_isEnabled || !mounted) return;
 
     final box = context.findRenderObject() as RenderBox?;
@@ -189,6 +253,7 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
     _openUpwards = spaceBelow < desired && spaceAbove > spaceBelow;
     final available = _openUpwards ? spaceAbove : spaceBelow;
     _menuMaxHeight = available.clamp(48.0, desired).toDouble();
+    _focusFirstItem = focusItem;
 
     _overlayEntry = OverlayEntry(builder: _buildOverlay);
     overlay.insert(_overlayEntry!);
@@ -207,9 +272,12 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
     widget.onMenuStateChange?.call(false);
   }
 
-  void _toggleMenu() => isOpen ? closeMenu() : openMenu();
+  Object? _toggleFromKeyboard() {
+    isOpen ? closeMenu() : _open(focusItem: true);
+    return null;
+  }
 
-  void _select(DropdownMenuItem<T> item) {
+  void _select(BetterDropDownItem<T> item) {
     item.onTap?.call();
     widget.onChanged(item.value);
     closeMenu();
@@ -228,7 +296,6 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
       closeMenu();
       return;
     }
-    // Rebuild the menu with the new items / value after this frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _overlayEntry?.markNeedsBuild();
     });
@@ -244,34 +311,60 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
     super.dispose();
   }
 
-  _BetterDropDownColors _colors(ThemeData theme) {
-    final dark = theme.brightness == Brightness.dark;
-    return _BetterDropDownColors(
-      fill: widget.fillColor ??
-          (dark ? Colors.grey.shade900 : Colors.grey.shade50),
-      border: widget.borderColor ??
-          (dark ? Colors.grey.shade700 : Colors.grey.shade300),
-      focusedBorder:
-          widget.focusedBorderColor ?? (dark ? Colors.white : Colors.black),
+  bool _isDark(TextStyle base) {
+    if (widget.brightness case final brightness?) {
+      return brightness == Brightness.dark;
+    }
+    final color = base.color;
+    return color != null && color.computeLuminance() > 0.5;
+  }
+
+  _Colors _colors(TextStyle base) {
+    final dark = _isDark(base);
+    return _Colors(
+      fill: widget.fillColor ?? (dark ? _Grey.s900 : _Grey.s50),
+      border: widget.borderColor ?? (dark ? _Grey.s700 : _Grey.s300),
+      focusedBorder: widget.focusedBorderColor ??
+          (dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000)),
+      error: widget.errorColor ??
+          (dark ? const Color(0xFFF2B8B5) : const Color(0xFFB3261E)),
       menu:
-          widget.dropdownColor ?? (dark ? Colors.grey.shade800 : Colors.white),
-      selected: widget.selectedItemColor ??
-          (dark ? Colors.grey.shade700 : Colors.grey.shade200),
-      hover: widget.hoverColor ??
-          (dark ? Colors.grey.shade600 : Colors.grey.shade100),
-      muted: dark ? Colors.grey.shade400 : Colors.grey.shade600,
+          widget.dropdownColor ?? (dark ? _Grey.s800 : const Color(0xFFFFFFFF)),
+      selected: widget.selectedItemColor ?? (dark ? _Grey.s700 : _Grey.s200),
+      hover: widget.hoverColor ?? (dark ? _Grey.s600 : _Grey.s100),
+      text: base.color ??
+          (dark ? const Color(0xFFFFFFFF) : const Color(0xDD000000)),
+      muted: dark ? _Grey.s400 : _Grey.s600,
+      disabled: dark ? const Color(0x61FFFFFF) : const Color(0x61000000),
     );
   }
 
-  TextStyle _textStyle(ThemeData theme) =>
-      (theme.textTheme.titleMedium ?? const TextStyle(fontSize: 16))
-          .merge(widget.style);
+  TextStyle _textStyle(TextStyle base, _Colors colors) => base
+      .copyWith(
+        fontSize: 16,
+        height: 1.5,
+        fontWeight: FontWeight.w500,
+        letterSpacing: 0.15,
+        color: colors.text,
+        decoration: TextDecoration.none,
+      )
+      .merge(widget.style);
 
   Widget _buildOverlay(BuildContext overlayContext) {
-    final theme = Theme.of(context);
-    final colors = _colors(theme);
-    final textStyle = _textStyle(theme);
+    final base = DefaultTextStyle.of(context).style;
+    final colors = _colors(base);
+    final textStyle = _textStyle(base, colors);
     final radius = BorderRadius.circular(widget.borderRadius);
+    final elevation = widget.elevation;
+    var initialFocus = -1;
+    if (_focusFirstItem) {
+      initialFocus = widget.items.indexWhere(
+        (item) => item.enabled && item.value == widget.value,
+      );
+      if (initialFocus < 0) {
+        initialFocus = widget.items.indexWhere((item) => item.enabled);
+      }
+    }
 
     return Stack(
       children: [
@@ -301,23 +394,60 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
                 },
               ),
             },
-            child: SizedBox(
-              width: _menuWidth,
-              child: Material(
-                elevation: widget.elevation,
-                color: colors.menu,
-                borderRadius: radius,
-                clipBehavior: Clip.antiAlias,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: _menuMaxHeight),
-                  child: DefaultTextStyle(
-                    style: textStyle,
-                    child: ListView.builder(
-                      padding: EdgeInsets.zero,
-                      shrinkWrap: true,
-                      itemCount: widget.items.length,
-                      itemBuilder: (context, index) =>
-                          _buildItem(widget.items[index], colors, theme),
+            child: Shortcuts(
+              shortcuts: const <ShortcutActivator, Intent>{
+                SingleActivator(LogicalKeyboardKey.arrowDown):
+                    NextFocusIntent(),
+                SingleActivator(LogicalKeyboardKey.arrowUp):
+                    PreviousFocusIntent(),
+              },
+              child: FocusScope(
+                child: SizedBox(
+                  width: _menuWidth,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.menu,
+                      borderRadius: radius,
+                      boxShadow: elevation <= 0
+                          ? null
+                          : [
+                              BoxShadow(
+                                color: const Color(0x24000000),
+                                blurRadius: elevation * 1.5,
+                                offset: Offset(0, elevation / 2),
+                              ),
+                              BoxShadow(
+                                color: const Color(0x14000000),
+                                blurRadius: elevation / 2,
+                                offset: Offset(0, elevation / 8),
+                              ),
+                            ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: radius,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: _menuMaxHeight),
+                        child: DefaultTextStyle(
+                          style: textStyle,
+                          child: ListView.builder(
+                            padding: EdgeInsets.zero,
+                            shrinkWrap: true,
+                            itemCount: widget.items.length,
+                            itemBuilder: (context, index) {
+                              final item = widget.items[index];
+                              return _MenuItem(
+                                selected: item.value == widget.value,
+                                enabled: item.enabled,
+                                autofocus: index == initialFocus,
+                                padding: widget.itemPadding,
+                                colors: colors,
+                                onSelect: () => _select(item),
+                                child: item.child,
+                              );
+                            },
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -329,38 +459,7 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
     );
   }
 
-  Widget _buildItem(
-    DropdownMenuItem<T> item,
-    _BetterDropDownColors colors,
-    ThemeData theme,
-  ) {
-    final selected = item.value == widget.value;
-    Widget child = Container(
-      constraints: const BoxConstraints(minHeight: 40),
-      padding: widget.itemPadding,
-      alignment: AlignmentDirectional.centerStart,
-      child: item.child,
-    );
-    if (!item.enabled) {
-      child = DefaultTextStyle.merge(
-        style: TextStyle(color: theme.disabledColor),
-        child: child,
-      );
-    }
-    return Semantics(
-      selected: selected,
-      child: Ink(
-        color: selected ? colors.selected : null,
-        child: InkWell(
-          onTap: item.enabled ? () => _select(item) : null,
-          hoverColor: colors.hover,
-          child: child,
-        ),
-      ),
-    );
-  }
-
-  DropdownMenuItem<T>? get _selectedItem {
+  BetterDropDownItem<T>? get _selectedItem {
     if (widget.value == null) return null;
     for (final item in widget.items) {
       if (item.value == widget.value) return item;
@@ -370,10 +469,11 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = _colors(theme);
-    final textStyle = _textStyle(theme);
+    final base = DefaultTextStyle.of(context).style;
+    final colors = _colors(base);
+    final textStyle = _textStyle(base, colors);
     final active = isOpen || _focusNode.hasFocus;
+    final hasError = widget.errorText != null;
 
     final selectedItem = _selectedItem;
     final Widget content;
@@ -393,50 +493,40 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
       turns: isOpen ? 0.5 : 0,
       duration: const Duration(milliseconds: 200),
       child: widget.icon ??
-          Icon(
-            Icons.keyboard_arrow_down_rounded,
-            size: 20,
-            color: colors.muted,
+          CustomPaint(
+            size: const Size.square(20),
+            painter: _ChevronPainter(colors.muted),
           ),
     );
 
-    final radius = BorderRadius.circular(widget.borderRadius);
-    final decoration = widget.decoration ??
-        InputDecoration(
-          border: OutlineInputBorder(
-            borderRadius: radius,
-            borderSide: BorderSide(color: colors.border),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: radius,
-            borderSide: BorderSide(color: colors.border),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: radius,
-            borderSide: BorderSide(color: colors.focusedBorder),
-          ),
-          disabledBorder: OutlineInputBorder(
-            borderRadius: radius,
-            borderSide: BorderSide(color: colors.border),
-          ),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          filled: true,
-          fillColor: colors.fill,
-        );
-
-    Widget field = InputDecorator(
-      decoration: decoration.copyWith(enabled: _isEnabled),
-      isFocused: active,
-      isEmpty: selectedItem == null && widget.hintText == null,
+    Widget field = Container(
+      padding: widget.contentPadding,
+      decoration: BoxDecoration(
+        color: colors.fill,
+        borderRadius: BorderRadius.circular(widget.borderRadius),
+        border: Border.all(
+          color: active
+              ? colors.focusedBorder
+              : (hasError ? colors.error : colors.border),
+        ),
+      ),
       child: DefaultTextStyle(
         style: textStyle,
-        child: Row(
-          children: [
-            Expanded(child: content),
-            const SizedBox(width: 8),
-            icon,
-          ],
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        child: IconTheme.merge(
+          data: IconThemeData(color: colors.muted, size: 20),
+          child: Row(
+            children: [
+              if (widget.prefix case final prefix?) ...[
+                prefix,
+                const SizedBox(width: 12),
+              ],
+              Expanded(child: content),
+              const SizedBox(width: 8),
+              icon,
+            ],
+          ),
         ),
       ),
     );
@@ -445,11 +535,12 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
       field = Opacity(opacity: 0.6, child: field);
     }
 
-    return CompositedTransformTarget(
+    field = CompositedTransformTarget(
       link: _layerLink,
       child: Semantics(
         button: true,
         enabled: _isEnabled,
+        label: widget.labelText,
         child: FocusableActionDetector(
           enabled: _isEnabled,
           focusNode: _focusNode,
@@ -460,10 +551,10 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
           },
           actions: <Type, Action<Intent>>{
             ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) {
-                _toggleMenu();
-                return null;
-              },
+              onInvoke: (_) => _toggleFromKeyboard(),
+            ),
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+              onInvoke: (_) => _toggleFromKeyboard(),
             ),
             DismissIntent: CallbackAction<DismissIntent>(
               onInvoke: (_) {
@@ -477,7 +568,7 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
             onTap: _isEnabled
                 ? () {
                     _focusNode.requestFocus();
-                    _toggleMenu();
+                    isOpen ? closeMenu() : openMenu();
                   }
                 : null,
             child: field,
@@ -485,25 +576,190 @@ class BetterDropDownState<T> extends State<BetterDropDown<T>> {
         ),
       ),
     );
+
+    final message = widget.errorText ?? widget.helperText;
+    if (widget.labelText == null && message == null) return field;
+    final small = base.copyWith(
+      fontSize: 12,
+      height: 1.4,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0.2,
+      decoration: TextDecoration.none,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.labelText case final label?) ...[
+          ExcludeSemantics(
+            child: Text(
+              label,
+              style: small.copyWith(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: hasError ? colors.error : colors.text,
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+        ],
+        field,
+        if (message != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 16, top: 4, right: 16),
+            child: Text(
+              message,
+              style: small.copyWith(
+                color: hasError ? colors.error : colors.muted,
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }
 
-class _BetterDropDownColors {
-  const _BetterDropDownColors({
+class _MenuItem extends StatefulWidget {
+  const _MenuItem({
+    required this.selected,
+    required this.enabled,
+    required this.autofocus,
+    required this.padding,
+    required this.colors,
+    required this.onSelect,
+    required this.child,
+  });
+
+  final bool selected;
+  final bool enabled;
+  final bool autofocus;
+  final EdgeInsetsGeometry padding;
+  final _Colors colors;
+  final VoidCallback onSelect;
+  final Widget child;
+
+  @override
+  State<_MenuItem> createState() => _MenuItemState();
+}
+
+class _MenuItemState extends State<_MenuItem> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = widget.colors;
+    Widget child = Container(
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: widget.padding,
+      alignment: AlignmentDirectional.centerStart,
+      color: widget.enabled && (_hovered || _focused)
+          ? colors.hover
+          : (widget.selected ? colors.selected : null),
+      child: widget.child,
+    );
+    if (!widget.enabled) {
+      child = DefaultTextStyle.merge(
+        style: TextStyle(color: colors.disabled),
+        child: child,
+      );
+    }
+    return Semantics(
+      selected: widget.selected,
+      button: true,
+      enabled: widget.enabled,
+      child: FocusableActionDetector(
+        enabled: widget.enabled,
+        autofocus: widget.autofocus,
+        mouseCursor: widget.enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        onShowHoverHighlight: (value) => setState(() => _hovered = value),
+        onShowFocusHighlight: (value) => setState(() => _focused = value),
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onSelect();
+              return null;
+            },
+          ),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+            onInvoke: (_) {
+              widget.onSelect();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.enabled ? widget.onSelect : null,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _ChevronPainter extends CustomPainter {
+  const _ChevronPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * 0.3, h * 0.4)
+        ..lineTo(w * 0.5, h * 0.6)
+        ..lineTo(w * 0.7, h * 0.4),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ChevronPainter oldDelegate) => oldDelegate.color != color;
+}
+
+abstract final class _Grey {
+  static const s50 = Color(0xFFFAFAFA);
+  static const s100 = Color(0xFFF5F5F5);
+  static const s200 = Color(0xFFEEEEEE);
+  static const s300 = Color(0xFFE0E0E0);
+  static const s400 = Color(0xFFBDBDBD);
+  static const s600 = Color(0xFF757575);
+  static const s700 = Color(0xFF616161);
+  static const s800 = Color(0xFF424242);
+  static const s900 = Color(0xFF212121);
+}
+
+class _Colors {
+  const _Colors({
     required this.fill,
     required this.border,
     required this.focusedBorder,
+    required this.error,
     required this.menu,
     required this.selected,
     required this.hover,
+    required this.text,
     required this.muted,
+    required this.disabled,
   });
 
   final Color fill;
   final Color border;
   final Color focusedBorder;
+  final Color error;
   final Color menu;
   final Color selected;
   final Color hover;
+  final Color text;
   final Color muted;
+  final Color disabled;
 }

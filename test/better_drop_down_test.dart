@@ -1,13 +1,46 @@
 import 'package:better_drop_down/better_drop_down.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _items = [
-  DropdownMenuItem(value: 'apple', child: Text('Apple')),
-  DropdownMenuItem(value: 'banana', child: Text('Banana')),
-  DropdownMenuItem(value: 'cherry', enabled: false, child: Text('Cherry')),
+  BetterDropDownItem(value: 'apple', child: Text('Apple')),
+  BetterDropDownItem(value: 'banana', child: Text('Banana')),
+  BetterDropDownItem(value: 'cherry', enabled: false, child: Text('Cherry')),
 ];
+
+const _lightInk = Color(0xFF1C1B1F);
+const _darkInk = Color(0xFFE6E1E5);
+
+/// A minimal app without Material: a navigator whose overlay hosts the
+/// menu, the default keyboard shortcuts, and a text color that tells light
+/// from dark.
+Widget app(
+  Widget child, {
+  Color ink = _lightInk,
+  Map<ShortcutActivator, Intent>? shortcuts,
+}) =>
+    WidgetsApp(
+      color: const Color(0xFF3F51B5),
+      shortcuts: shortcuts,
+      textStyle: TextStyle(color: ink, fontSize: 14),
+      pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+        settings: settings,
+        pageBuilder: (context, _, __) => builder(context),
+      ),
+      home: child,
+    );
+
+Color fieldBorderColor(WidgetTester tester) {
+  final container = tester
+      .widgetList<Container>(find.descendant(
+        of: find.byType(BetterDropDown<String>),
+        matching: find.byType(Container),
+      ))
+      .first;
+  final decoration = container.decoration! as BoxDecoration;
+  return (decoration.border! as Border).top.color;
+}
 
 /// Hosts a [BetterDropDown] that keeps its own selected value.
 class _Host extends StatefulWidget {
@@ -18,16 +51,16 @@ class _Host extends StatefulWidget {
     this.onChanged,
     this.onMenuStateChange,
     this.alignment = Alignment.topCenter,
-    this.theme,
+    this.ink = _lightInk,
   });
 
   final String? initialValue;
-  final List<DropdownMenuItem<String>> items;
+  final List<BetterDropDownItem<String>> items;
   final bool enabled;
   final ValueChanged<String?>? onChanged;
   final ValueChanged<bool>? onMenuStateChange;
   final Alignment alignment;
-  final ThemeData? theme;
+  final Color ink;
 
   @override
   State<_Host> createState() => _HostState();
@@ -38,27 +71,25 @@ class _HostState extends State<_Host> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      theme: widget.theme,
-      home: Scaffold(
-        body: Align(
-          alignment: widget.alignment,
-          child: SizedBox(
-            width: 300,
-            child: BetterDropDown<String>(
-              hintText: 'Pick a fruit',
-              value: value,
-              items: widget.items,
-              enabled: widget.enabled,
-              onMenuStateChange: widget.onMenuStateChange,
-              onChanged: (v) {
-                widget.onChanged?.call(v);
-                setState(() => value = v);
-              },
-            ),
+    return app(
+      Align(
+        alignment: widget.alignment,
+        child: SizedBox(
+          width: 300,
+          child: BetterDropDown<String>(
+            hintText: 'Pick a fruit',
+            value: value,
+            items: widget.items,
+            enabled: widget.enabled,
+            onMenuStateChange: widget.onMenuStateChange,
+            onChanged: (v) {
+              widget.onChanged?.call(v);
+              setState(() => value = v);
+            },
           ),
         ),
       ),
+      ink: widget.ink,
     );
   }
 }
@@ -174,13 +205,11 @@ void main() {
 
   testWidgets('can be controlled with a GlobalKey', (tester) async {
     final key = GlobalKey<BetterDropDownState<String>>();
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BetterDropDown<String>(
-          key: key,
-          items: _items,
-          onChanged: (_) {},
-        ),
+    await tester.pumpWidget(app(
+      BetterDropDown<String>(
+        key: key,
+        items: _items,
+        onChanged: (_) {},
       ),
     ));
 
@@ -197,13 +226,14 @@ void main() {
 
   testWidgets('works with non-String values', (tester) async {
     int? selected;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: BetterDropDown<int>(
+    await tester.pumpWidget(app(
+      Align(
+        alignment: Alignment.topCenter,
+        child: BetterDropDown<int>(
           hintText: 'Number',
           items: const [
-            DropdownMenuItem(value: 1, child: Text('One')),
-            DropdownMenuItem(value: 2, child: Text('Two')),
+            BetterDropDownItem(value: 1, child: Text('One')),
+            BetterDropDownItem(value: 2, child: Text('Two')),
           ],
           onChanged: (v) => selected = v,
         ),
@@ -217,12 +247,27 @@ void main() {
     expect(selected, 2);
   });
 
-  testWidgets('renders in dark mode', (tester) async {
-    await tester.pumpWidget(_Host(theme: ThemeData.dark()));
+  testWidgets('follows a dark theme from the text color', (tester) async {
+    await tester.pumpWidget(const _Host());
+    expect(fieldBorderColor(tester), const Color(0xFFE0E0E0));
+
+    await tester.pumpWidget(const _Host(ink: _darkInk));
+    expect(fieldBorderColor(tester), const Color(0xFF616161));
     await tester.tap(find.text('Pick a fruit'));
     await tester.pumpAndSettle();
     expect(find.text('Apple'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('brightness overrides the text color', (tester) async {
+    await tester.pumpWidget(app(
+      BetterDropDown<String>(
+        brightness: Brightness.dark,
+        items: _items,
+        onChanged: (_) {},
+      ),
+    ));
+    expect(fieldBorderColor(tester), const Color(0xFF616161));
   });
 
   testWidgets('removing the widget while open cleans up the menu',
@@ -231,29 +276,102 @@ void main() {
     await tester.tap(find.text('Pick a fruit'));
     await tester.pumpAndSettle();
 
-    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    await tester.pumpWidget(app(const SizedBox()));
     await tester.pumpAndSettle();
     expect(find.text('Apple'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('custom decoration label is not floated when empty',
-      (tester) async {
-    Future<InputDecorator> pump(String? value) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: BetterDropDown<String>(
-            value: value,
-            decoration: const InputDecoration(labelText: 'Fruit'),
+  testWidgets('shows a label, a helper and an error', (tester) async {
+    Future<void> pump({String? error}) => tester.pumpWidget(app(
+          BetterDropDown<String>(
+            labelText: 'Fruit',
+            helperText: 'Pick one',
+            errorText: error,
             items: _items,
             onChanged: (_) {},
           ),
-        ),
-      ));
-      return tester.widget<InputDecorator>(find.byType(InputDecorator));
-    }
+        ));
 
-    expect((await pump(null)).isEmpty, isTrue);
-    expect((await pump('apple')).isEmpty, isFalse);
+    await pump();
+    expect(find.text('Fruit'), findsOneWidget);
+    expect(find.text('Pick one'), findsOneWidget);
+
+    await pump(error: 'Required');
+    expect(find.text('Required'), findsOneWidget);
+    expect(find.text('Pick one'), findsNothing);
+    expect(fieldBorderColor(tester), const Color(0xFFB3261E));
+  });
+
+  testWidgets('keyboard: arrows move through the menu, Enter selects',
+      (tester) async {
+    String? changed;
+    await tester.pumpWidget(_Host(
+      initialValue: 'apple',
+      onChanged: (v) => changed = v,
+    ));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(changed, 'banana');
+    expect(find.text('Apple'), findsNothing);
+  });
+
+  testWidgets(
+      'arrow keys move through the menu when the app scrolls with '
+      'them, as on the web', (tester) async {
+    String? changed;
+    await tester.pumpWidget(app(
+      shortcuts: {
+        ...WidgetsApp.defaultShortcuts,
+        const SingleActivator(LogicalKeyboardKey.arrowDown):
+            const ScrollIntent(direction: AxisDirection.down),
+        const SingleActivator(LogicalKeyboardKey.arrowUp):
+            const ScrollIntent(direction: AxisDirection.up),
+      },
+      Align(
+        alignment: Alignment.topCenter,
+        child: BetterDropDown<String>(
+          items: _items,
+          onChanged: (v) => changed = v,
+        ),
+      ),
+    ));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(changed, 'banana');
+  });
+
+  testWidgets('the selected item is marked for screen readers', (tester) async {
+    await tester.pumpWidget(const _Host(initialValue: 'banana'));
+    await tester.tap(find.text('Banana'));
+    await tester.pumpAndSettle();
+
+    Finder marked(String text) => find.ancestor(
+          of: find.text(text).last,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Semantics &&
+                w.properties.selected == true &&
+                w.properties.button == true,
+          ),
+        );
+    expect(marked('Banana'), findsOneWidget);
+    expect(marked('Apple'), findsNothing);
   });
 }

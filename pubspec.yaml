@@ -1,6 +1,6 @@
 name: better_drop_down
-description: A customizable Flutter dropdown with hover effects, smart menu positioning, keyboard support, dark mode and Material styling.
-version: 1.1.0
+description: A customizable Flutter dropdown with hover effects, smart menu positioning, keyboard navigation and dark mode. No Material dependency, works in any app.
+version: 2.0.0
 homepage: https://github.com/chhamed/better_drop_down
 repository: https://github.com/chhamed/better_drop_down
 issue_tracker: https://github.com/chhamed/better_drop_down/issues
@@ -17,7 +17,7 @@ screenshots:
     path: assets/screenshots/light_menu.png
   - description: Demo on mobile, including a scrollable list and dark mode.
     path: assets/mobile_preview.gif
-  - description: Mouse hover, scroll wheel and keyboard navigation on web and desktop.
+  - description: Mouse hover, scroll wheel, keyboard navigation and dark mode on the web.
     path: assets/web_preview.gif
   - description: Hover highlight on a menu item.
     path: assets/screenshots/hover.png
@@ -27,8 +27,8 @@ screenshots:
     path: assets/screenshots/dark_mode.png
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
-  flutter: '>=3.10.0'
+  sdk: '>=3.1.0 <4.0.0'
+  flutter: '>=3.13.0'
 
 dependencies:
   flutter:

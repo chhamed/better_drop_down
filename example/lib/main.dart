@@ -102,10 +102,10 @@ class _ExamplePageState extends State<ExamplePage> {
                 value: _fruit,
                 onChanged: (value) => setState(() => _fruit = value),
                 items: const [
-                  DropdownMenuItem(value: 'apple', child: Text('Apple')),
-                  DropdownMenuItem(value: 'banana', child: Text('Banana')),
-                  DropdownMenuItem(value: 'cherry', child: Text('Cherry')),
-                  DropdownMenuItem(
+                  BetterDropDownItem(value: 'apple', child: Text('Apple')),
+                  BetterDropDownItem(value: 'banana', child: Text('Banana')),
+                  BetterDropDownItem(value: 'cherry', child: Text('Cherry')),
+                  BetterDropDownItem(
                     value: 'durian',
                     enabled: false,
                     child: Text('Durian (out of stock)'),
@@ -126,26 +126,24 @@ class _ExamplePageState extends State<ExamplePage> {
                 onChanged: (value) => setState(() => _country = value),
                 items: [
                   for (final entry in _countries.entries)
-                    DropdownMenuItem(
+                    BetterDropDownItem(
                       value: entry.key,
                       child: _CountryRow(code: entry.key, name: entry.value),
                     ),
                 ],
               ),
-              const _Label('Enum values + custom decoration'),
+              const SizedBox(height: 24),
               BetterDropDown<Priority>(
+                labelText: 'Enum values with a label, an icon and an error',
+                hintText: 'Priority',
                 value: _priority,
-                decoration: const InputDecoration(
-                  labelText: 'Priority',
-                  helperText:
-                      'Any InputDecoration works: label, icons, errors…',
-                  prefixIcon: Icon(Icons.flag_outlined),
-                  border: OutlineInputBorder(),
-                ),
+                prefix: const Icon(Icons.flag_outlined),
+                errorText: _priority == null ? 'Please pick a priority' : null,
+                helperText: 'Thanks!',
                 onChanged: (value) => setState(() => _priority = value),
                 items: [
                   for (final p in Priority.values)
-                    DropdownMenuItem(value: p, child: Text(p.name)),
+                    BetterDropDownItem(value: p, child: Text(p.name)),
                 ],
               ),
               const _Label('Custom icon and text style'),
@@ -156,9 +154,9 @@ class _ExamplePageState extends State<ExamplePage> {
                 style: const TextStyle(fontWeight: FontWeight.w600),
                 onChanged: (value) => setState(() => _size = value),
                 items: const [
-                  DropdownMenuItem(value: 1, child: Text('Small')),
-                  DropdownMenuItem(value: 2, child: Text('Medium')),
-                  DropdownMenuItem(value: 3, child: Text('Large')),
+                  BetterDropDownItem(value: 1, child: Text('Small')),
+                  BetterDropDownItem(value: 2, child: Text('Medium')),
+                  BetterDropDownItem(value: 3, child: Text('Large')),
                 ],
               ),
               const _Label('Disabled'),
@@ -167,7 +165,7 @@ class _ExamplePageState extends State<ExamplePage> {
                 enabled: false,
                 onChanged: (_) {},
                 items: const [
-                  DropdownMenuItem(value: 'a', child: Text('A')),
+                  BetterDropDownItem(value: 'a', child: Text('A')),
                 ],
               ),
             ],
